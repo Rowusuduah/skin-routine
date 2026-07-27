@@ -39,7 +39,7 @@ skin-routine/
   manifest.json       # real manifest file (name, icons, standalone, theme color)
   icon-192.png        # extracted from current base64 manifest
   icon-512.png        # extracted from current base64 manifest (maskable)
-  fonts/              # self-hosted Archivo + IBM Plex Mono woff2 + @font-face CSS
+  fonts/              # self-hosted Archivo + IBM Plex Mono woff2 (referenced by @font-face rules in index.html)
   test/logic.test.mjs # node --test suite for logic.js
   docs/superpowers/specs/  # this spec
   Marvin_Skin_Routine.pdf  # kept in repo for download link
