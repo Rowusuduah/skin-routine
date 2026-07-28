@@ -43,3 +43,31 @@ test('weekNumber returns 99 for full-routine mode or a missing start', () => {
   assert.equal(L.weekNumber('2026-07-26', '2026-08-02', true), 99);
   assert.equal(L.weekNumber(null, '2026-08-02', false), 99);
 });
+
+test('week 1 mornings: cleanse and sunscreen only', () => {
+  assert.deepEqual(L.routine(1, 'am', 1), ['cleanse', 'sunscreen']);
+});
+
+test('week 2+ mornings add niacinamide', () => {
+  assert.deepEqual(L.routine(1, 'am', 2), ['cleanse', 'niacinamide', 'sunscreen']);
+});
+
+test('weekend evenings are recovery nights regardless of week', () => {
+  assert.deepEqual(L.routine(0, 'pm', 4), ['cleanse', 'moisturiser']);
+  assert.deepEqual(L.routine(6, 'pm', 4), ['cleanse', 'moisturiser']);
+});
+
+test('Thursday evening from week 4 is acid night', () => {
+  assert.deepEqual(L.routine(4, 'pm', 4), ['cleanse', 'dry', 'glycolic', 'moisturiser']);
+});
+
+test('Thursday evening before week 4 is a normal night', () => {
+  assert.deepEqual(L.routine(4, 'pm', 3), ['cleanse', 'niacinamide', 'moisturiser']);
+});
+
+test('labelFor tags acid and recovery nights', () => {
+  assert.equal(L.labelFor(4, 'pm', 4).tag, 'Acid night');
+  assert.equal(L.labelFor(0, 'pm', 2).tag, 'Recovery night');
+  assert.equal(L.labelFor(2, 'pm', 2).tag, null);
+  assert.equal(L.labelFor(2, 'am', 2).name, 'Morning');
+});
