@@ -1,5 +1,5 @@
 /* Offline cache. Bump CACHE on every deploy that changes any asset. */
-const CACHE = 'routine-v2';
+const CACHE = 'routine-v3';
 const ASSETS = [
   './',
   'index.html',
@@ -7,7 +7,11 @@ const ASSETS = [
   'manifest.json',
   'icon-192.png',
   'icon-512.png',
-  'Marvin_Skin_Routine.pdf'
+  'Marvin_Skin_Routine.pdf',
+  'fonts/archivo-400-800.woff2',
+  'fonts/plex-mono-400.woff2',
+  'fonts/plex-mono-500.woff2',
+  'fonts/plex-mono-600.woff2'
 ];
 
 self.addEventListener('install', e => {
