@@ -242,11 +242,32 @@
     background:color-mix(in srgb,var(--c) 11%,transparent);color:var(--c);
   }
 
-  /* history strip */
-  .hist{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin:10px 0 0}
-  .hcell{aspect-ratio:1;border-radius:3px;background:var(--line)}
-  .hcell.p{background:var(--sage)}
-  .hcell.f{background:var(--ok)}
+  /* month calendar */
+  .calhead{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
+  .calhead .data{font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .calhead button{background:transparent;border:1px solid var(--line);border-radius:7px;
+    width:30px;height:30px;cursor:pointer;color:var(--graphite);font-size:15px;line-height:1}
+  .calhead button:disabled{opacity:.35;cursor:default}
+  #calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .cdow{font-family:var(--mono);font-size:9px;color:var(--mist);text-align:center;
+    text-transform:uppercase;letter-spacing:.06em;padding:2px 0}
+  .cday{position:relative;aspect-ratio:1;border-radius:7px;background:var(--base);
+    border:1px solid var(--line);font-family:var(--mono);font-size:11px;color:var(--graphite);
+    cursor:pointer;padding:0}
+  .cday.out{background:transparent;border:0}
+  .cday:disabled{opacity:.4;cursor:default}
+  .cday.c-part{background:color-mix(in srgb,var(--sage) 38%,var(--card));border-color:var(--sage)}
+  .cday.c-full{background:var(--ok);border-color:var(--ok);color:#fff}
+  .cday.c-today{outline:2px solid var(--ink);outline-offset:1px}
+  .cday.sel{box-shadow:0 0 0 2px var(--cobalt)}
+  .cday i{position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:var(--acid)}
+  .cstep{display:inline-block;font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:5px;
+    background:var(--line);color:var(--graphite);margin:2px 2px 0 0}
+  .cstep.on{background:var(--ok);color:#fff}
+  .cskin{font-size:13px;color:var(--acid);margin:8px 0 0;text-transform:capitalize}
+  #caldetail:not(:empty){border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+  #caldetail p{font-size:13px;color:var(--graphite);margin:6px 0 0}
+  #caldetail b{font-family:var(--mono);font-size:10px;letter-spacing:.08em;margin-right:4px}
 
   /* ramp */
   .ramp{display:flex;flex-direction:column;gap:8px;margin:0 0 24px}
@@ -327,6 +348,7 @@
     <div class="meter">
       <div class="pips" id="pips"></div>
       <span class="data" id="mread"></span>
+      <span class="data" id="streak"></span>
     </div>
 
     <div class="steps" id="steps"></div>
@@ -334,9 +356,13 @@
     <div class="note" id="tnote"></div>
 
     <div class="panel">
-      <span class="data">Last 14 days</span>
-      <div class="hist" id="hist"></div>
-      <p style="margin-top:10px" id="histread"></p>
+      <div class="calhead">
+        <button id="calprev" aria-label="Previous month">&#8249;</button>
+        <span class="data" id="calmon"></span>
+        <button id="calnext" aria-label="Next month">&#8250;</button>
+      </div>
+      <div id="calgrid"></div>
+      <div id="caldetail"></div>
     </div>
   </section>
 
@@ -571,6 +597,8 @@ let supply = {};    // routine-supply: { productId: 'YYYY-MM-DD' }
 let session = new Date().getHours() < 12 ? 'am' : 'pm';
 let today = new Date();
 const key = d => RoutineLogic.localKey(d);   // local date, never UTC
+let calMonth = key(new Date()).slice(0,7);
+let selDay = null;
 
 function weekNumber(dateKey = key(today)){
   return RoutineLogic.weekNumber(cfg.start, dateKey, cfg.full);
@@ -655,7 +683,10 @@ function renderToday(){
     note.innerHTML = '<h3>This is the wash that matters</h3><p>The evening cleanse is what takes off the day\'s sunscreen, sweat and dust. If you shave, shave before you cleanse.</p>';
   }
 
-  renderHistory();
+  const st = RoutineLogic.streaks(key(today), cfg.start, cfg.full, log);
+  document.getElementById('streak').textContent =
+    st.current ? `streak ${st.current}d · best ${st.best}d` : '';
+  renderCal();
 }
 
 function runTimer(box, stepId){
@@ -678,21 +709,48 @@ function runTimer(box, stepId){
   tick();
 }
 
-function renderHistory(){
-  const el = document.getElementById('hist');
-  let full = 0, part = 0;
-  el.innerHTML = Array.from({length:14}, (_,i)=>{
-    const d = new Date(today); d.setDate(d.getDate() - (13-i));
-    const k = key(d);
-    const st = RoutineLogic.dayStatus(k, cfg.start, cfg.full, log);
-    let cls = '';
-    if (st === 'complete'){ cls = 'f'; full++; }
-    else if (st === 'partial'){ cls = 'p'; part++; }
-    return '<span class="hcell '+cls+'" title="'+k+'"></span>';
-  }).join('');
-  document.getElementById('histread').textContent = full
-    ? full + ' complete day' + (full===1?'':'s') + (part?', '+part+' partial':'') + ' in the last two weeks.'
-    : 'Tick steps off as you go and they show up here.';
+function renderCal(){
+  const startYM = (cfg.start || key(today)).slice(0,7), nowYM = key(today).slice(0,7);
+  if (calMonth < startYM) calMonth = startYM;
+  if (calMonth > nowYM) calMonth = nowYM;
+  const [y,m] = calMonth.split('-').map(Number);
+  document.getElementById('calmon').textContent =
+    new Date(y, m-1, 1).toLocaleString('en-GB', { month:'long', year:'numeric' });
+  document.getElementById('calprev').disabled = calMonth <= startYM;
+  document.getElementById('calnext').disabled = calMonth >= nowYM;
+
+  const tk = key(today);
+  document.getElementById('calgrid').innerHTML =
+    ['M','T','W','T','F','S','S'].map(d=>`<span class="cdow">${d}</span>`).join('') +
+    RoutineLogic.monthGrid(calMonth).map(c=>{
+      if (!c.inMonth) return '<span class="cday out"></span>';
+      const dead = c.key > tk || c.key < cfg.start;
+      const st = dead ? null : RoutineLogic.dayStatus(c.key, cfg.start, cfg.full, log);
+      const cls = (st==='complete'?' c-full':st==='partial'?' c-part':'')
+        + (c.key===tk?' c-today':'') + (c.key===selDay?' sel':'');
+      return `<button class="cday${cls}"${dead?' disabled':''} data-day="${c.key}">`
+        + (+c.key.slice(8)) + (skin[c.key]?'<i></i>':'') + '</button>';
+    }).join('');
+
+  document.querySelectorAll('#calgrid button[data-day]').forEach(b=>
+    b.addEventListener('click', ()=>{ selDay = (selDay === b.dataset.day) ? null : b.dataset.day; renderCal(); }));
+  renderCalDetail();
+}
+
+function renderCalDetail(){
+  const el = document.getElementById('caldetail');
+  if (!selDay){ el.innerHTML = ''; return; }
+  const d = RoutineLogic.parseKey(selDay), wk = weekNumber(selDay);
+  const line = (sess, tag) => {
+    const done = doneList(selDay, sess);
+    return `<p><b>${tag}</b>` + routine(d.getDay(), sess, wk).map(id =>
+      `<span class="cstep${done.includes(id)?' on':''}">${STEP[id].label}</span>`).join('') + '</p>';
+  };
+  const s = skin[selDay];
+  el.innerHTML =
+    `<span class="data">${d.toLocaleDateString('en-GB',{weekday:'long', day:'numeric', month:'long'})}</span>`
+    + line('am','AM') + line('pm','PM')
+    + (s ? `<p class="cskin">${(s.tags||[]).join(' · ')}${s.note ? ' — ' + s.note : ''}</p>` : '');
 }
 
 /* ============================================================
@@ -791,6 +849,13 @@ document.querySelectorAll('nav.tabs button').forEach(b=>{
 });
 document.getElementById('btn-am').addEventListener('click', ()=>{ session='am'; renderToday(); });
 document.getElementById('btn-pm').addEventListener('click', ()=>{ session='pm'; renderToday(); });
+
+document.getElementById('calprev').addEventListener('click', ()=>{
+  calMonth = RoutineLogic.addMonths(calMonth, -1); selDay = null; renderCal();
+});
+document.getElementById('calnext').addEventListener('click', ()=>{
+  calMonth = RoutineLogic.addMonths(calMonth, 1); selDay = null; renderCal();
+});
 
 document.getElementById('cal').addEventListener('input', async e=>{
   cfg.pxmm = +e.target.value;
