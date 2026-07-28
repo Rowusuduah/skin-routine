@@ -71,3 +71,54 @@ test('labelFor tags acid and recovery nights', () => {
   assert.equal(L.labelFor(2, 'pm', 2).tag, null);
   assert.equal(L.labelFor(2, 'am', 2).name, 'Morning');
 });
+
+const START = '2026-07-26';
+// 2026-07-27 is a week-1 Monday: AM needs cleanse+sunscreen, PM needs cleanse+moisturiser
+const week1Complete = { '2026-07-27': { am: ['cleanse','sunscreen'], pm: ['cleanse','moisturiser'] } };
+
+test('REGRESSION: a complete week-1 day stays complete when evaluated later', () => {
+  // The old renderHistory used *today's* week number, so week-1 days broke once week 2 began.
+  assert.equal(L.dayStatus('2026-07-27', START, false, week1Complete), 'complete');
+});
+
+test('dayStatus: partial when anything is ticked, none when nothing is', () => {
+  assert.equal(L.dayStatus('2026-07-27', START, false, { '2026-07-27': { am: ['cleanse'], pm: [] } }), 'partial');
+  assert.equal(L.dayStatus('2026-07-27', START, false, {}), 'none');
+});
+
+test('dayStatus: days before the start date are excluded', () => {
+  assert.equal(L.dayStatus('2026-07-25', START, false, {}), 'before');
+});
+
+test('dayStatus: extra ticks beyond the required set still count as complete', () => {
+  const log = { '2026-07-27': { am: ['cleanse','niacinamide','sunscreen'], pm: ['cleanse','moisturiser'] } };
+  assert.equal(L.dayStatus('2026-07-27', START, false, log), 'complete');
+});
+
+function completeDay(k) {
+  const dow = L.parseKey(k).getDay();
+  const wk = L.weekNumber(START, k, false);
+  return { am: L.routine(dow, 'am', wk), pm: L.routine(dow, 'pm', wk) };
+}
+
+test('streaks count consecutive complete days ending today', () => {
+  const log = {};
+  for (const k of ['2026-07-26','2026-07-27','2026-07-28']) log[k] = completeDay(k);
+  assert.deepEqual(L.streaks('2026-07-28', START, false, log), { current: 3, best: 3 });
+});
+
+test('an in-progress today does not break the streak', () => {
+  const log = { '2026-07-26': completeDay('2026-07-26'), '2026-07-27': completeDay('2026-07-27') };
+  assert.deepEqual(L.streaks('2026-07-28', START, false, log), { current: 2, best: 2 });
+});
+
+test('a missed day resets current but not best', () => {
+  const log = {};
+  for (const k of ['2026-07-26','2026-07-27','2026-07-28']) log[k] = completeDay(k);
+  log['2026-07-30'] = completeDay('2026-07-30');   // 29th missed
+  assert.deepEqual(L.streaks('2026-07-30', START, false, log), { current: 1, best: 3 });
+});
+
+test('no ticks means no streak', () => {
+  assert.deepEqual(L.streaks('2026-07-28', START, false, {}), { current: 0, best: 0 });
+});

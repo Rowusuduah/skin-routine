@@ -51,5 +51,33 @@
     return { name:'Evening', accent:'var(--cobalt)', tag:null };
   }
 
-  return { DAYS, localKey, parseKey, addDays, addMonths, weekNumber, routine, labelFor };
+  function dayStatus(dateKey, startKey, full, log) {
+    if (startKey && dateKey < startKey) return 'before';
+    const wk = weekNumber(startKey, dateKey, full);      // that day's own week
+    const dow = parseKey(dateKey).getDay();
+    const rec = log[dateKey] || {};
+    const am = rec.am || [], pm = rec.pm || [];
+    const covered = (need, done) => need.every(id => done.includes(id));
+    if (covered(routine(dow, 'am', wk), am) && covered(routine(dow, 'pm', wk), pm)) return 'complete';
+    if (am.length + pm.length > 0) return 'partial';
+    return 'none';
+  }
+
+  function streaks(todayKey, startKey, full, log) {
+    if (!startKey) return { current: 0, best: 0 };
+    let current = 0;
+    let k = dayStatus(todayKey, startKey, full, log) === 'complete' ? todayKey : addDays(todayKey, -1);
+    while (k >= startKey && dayStatus(k, startKey, full, log) === 'complete') {
+      current++;
+      k = addDays(k, -1);
+    }
+    let best = 0, run = 0;
+    for (let d = startKey; d <= todayKey; d = addDays(d, 1)) {
+      if (dayStatus(d, startKey, full, log) === 'complete') { run++; if (run > best) best = run; }
+      else run = 0;
+    }
+    return { current, best };
+  }
+
+  return { DAYS, localKey, parseKey, addDays, addMonths, weekNumber, routine, labelFor, dayStatus, streaks };
 });
