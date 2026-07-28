@@ -122,3 +122,39 @@ test('a missed day resets current but not best', () => {
 test('no ticks means no streak', () => {
   assert.deepEqual(L.streaks('2026-07-28', START, false, {}), { current: 0, best: 0 });
 });
+
+test('monthGrid is a Monday-start 42-cell grid', () => {
+  const cells = L.monthGrid('2026-07');           // 1 July 2026 is a Wednesday
+  assert.equal(cells.length, 42);
+  assert.equal(cells[0].key, '2026-06-29');       // the Monday before
+  assert.equal(cells[0].inMonth, false);
+  assert.equal(cells[2].key, '2026-07-01');
+  assert.equal(cells[2].inMonth, true);
+  assert.equal(cells.filter(c => c.inMonth).length, 31);
+});
+
+test('monthGrid handles a month that starts on Monday', () => {
+  const cells = L.monthGrid('2026-06');           // 1 June 2026 is a Monday
+  assert.equal(cells[0].key, '2026-06-01');
+  assert.equal(cells[0].inMonth, true);
+});
+
+test('supplyState is unset without an opened date', () => {
+  assert.deepEqual(L.supplyState(null, 'sunscreen', '2026-07-27'), { state: 'unset', daysLeft: null });
+});
+
+test('sunscreen opened today has 25 days left', () => {
+  assert.deepEqual(L.supplyState('2026-07-27', 'sunscreen', '2026-07-27'), { state: 'ok', daysLeft: 25 });
+});
+
+test('sunscreen goes low at 7 days left', () => {
+  assert.deepEqual(L.supplyState('2026-07-09', 'sunscreen', '2026-07-27'), { state: 'low', daysLeft: 7 });
+});
+
+test('sunscreen is empty at or past its lifespan', () => {
+  assert.deepEqual(L.supplyState('2026-07-02', 'sunscreen', '2026-07-27'), { state: 'empty', daysLeft: 0 });
+});
+
+test('lifespans match the spec', () => {
+  assert.deepEqual(L.LIFESPANS, { sunscreen: 25, cleanser: 150, niacinamide: 90, cream: 120, glycolic: 365 });
+});

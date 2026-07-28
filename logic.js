@@ -79,5 +79,27 @@
     return { current, best };
   }
 
-  return { DAYS, localKey, parseKey, addDays, addMonths, weekNumber, routine, labelFor, dayStatus, streaks };
+  function monthGrid(ym) {
+    const [y, m] = ym.split('-').map(Number);
+    const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;   // days shown before the 1st (Monday start)
+    return Array.from({ length: 42 }, (_, i) => {
+      const d = new Date(y, m - 1, 1 - lead + i);
+      return { key: localKey(d), inMonth: d.getMonth() === m - 1 };
+    });
+  }
+
+  /* estimated days of product at the correct dose */
+  const LIFESPANS = { sunscreen: 25, cleanser: 150, niacinamide: 90, cream: 120, glycolic: 365 };
+
+  function supplyState(openedKey, productId, todayKey) {
+    if (!openedKey) return { state: 'unset', daysLeft: null };
+    const used = Math.round((parseKey(todayKey) - parseKey(openedKey)) / MS_DAY);
+    const daysLeft = LIFESPANS[productId] - used;
+    if (daysLeft <= 0) return { state: 'empty', daysLeft: 0 };
+    if (daysLeft <= 7) return { state: 'low', daysLeft };
+    return { state: 'ok', daysLeft };
+  }
+
+  return { DAYS, LIFESPANS, localKey, parseKey, addDays, addMonths, weekNumber,
+           routine, labelFor, dayStatus, streaks, monthGrid, supplyState };
 });
