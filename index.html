@@ -469,20 +469,24 @@
   </div>
 </nav>
 
+<script src="logic.js"></script>
 <script>
 /* ============================================================
-   storage adapter — uses the host's persistent store when it
-   exists, otherwise keeps things in memory for the session.
+   storage — localStorage with an in-memory fallback so a
+   storage failure can never crash the app.
    ============================================================ */
 const mem = {};
 const store = {
   async get(k){
-    if (window.storage) { try { const r = await window.storage.get(k); return r ? JSON.parse(r.value) : null; } catch(e){ return null; } }
+    try {
+      const v = localStorage.getItem(k);
+      if (v !== null) return JSON.parse(v);
+    } catch(e){}
     return k in mem ? mem[k] : null;
   },
   async set(k,v){
-    if (window.storage) { try { await window.storage.set(k, JSON.stringify(v)); return; } catch(e){} }
-    mem[k]=v;
+    mem[k] = v;
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){}
   }
 };
 
@@ -532,23 +536,7 @@ const STEP = {
     avoid:'Avoid: eyelids, under-eyes, lips, the creases beside your nostrils, and any cut or shaving nick.' }
 };
 
-const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-
-/* which steps apply, given the day of week and how far into the ramp you are */
-function routine(dow, session, week){
-  if (session === 'am'){
-    return week >= 2 ? ['cleanse','niacinamide','sunscreen'] : ['cleanse','sunscreen'];
-  }
-  if (dow === 0 || dow === 6) return ['cleanse','moisturiser'];       // recovery nights
-  if (dow === 4 && week >= 4) return ['cleanse','dry','glycolic','moisturiser'];
-  return week >= 2 ? ['cleanse','niacinamide','moisturiser'] : ['cleanse','moisturiser'];
-}
-function labelFor(dow, session, week){
-  if (session === 'am') return { name:'Morning', accent:'var(--gold)', tag:null };
-  if (dow === 0 || dow === 6) return { name:'Evening', accent:'var(--sage)', tag:'Recovery night' };
-  if (dow === 4 && week >= 4) return { name:'Evening', accent:'var(--acid)', tag:'Acid night' };
-  return { name:'Evening', accent:'var(--cobalt)', tag:null };
-}
+const { DAYS, routine, labelFor } = RoutineLogic;
 
 const RAMP = [
   ['Week 1','Cleanser and sunscreen only','Morning: cleanser, sunscreen. Evening: cleanser, moisturiser. Nothing active yet.'],
@@ -578,14 +566,14 @@ const FIXES = [
    ============================================================ */
 let cfg = { start:null, pxmm:3.7795, full:false };
 let log = {};
+let skin = {};      // routine-skin:   { 'YYYY-MM-DD': { tags:[], note:'' } }
+let supply = {};    // routine-supply: { productId: 'YYYY-MM-DD' }
 let session = new Date().getHours() < 12 ? 'am' : 'pm';
 let today = new Date();
-const key = d => d.toISOString().slice(0,10);
+const key = d => RoutineLogic.localKey(d);   // local date, never UTC
 
-function weekNumber(){
-  if (cfg.full || !cfg.start) return 99;
-  const days = Math.floor((new Date(key(today)) - new Date(cfg.start)) / 86400000);
-  return days < 0 ? 1 : Math.floor(days / 7) + 1;
+function weekNumber(dateKey = key(today)){
+  return RoutineLogic.weekNumber(cfg.start, dateKey, cfg.full);
 }
 function doneList(dateKey, sess){
   return (log[dateKey] && log[dateKey][sess]) ? log[dateKey][sess] : [];
@@ -695,12 +683,11 @@ function renderHistory(){
   let full = 0, part = 0;
   el.innerHTML = Array.from({length:14}, (_,i)=>{
     const d = new Date(today); d.setDate(d.getDate() - (13-i));
-    const k = key(d), wk = weekNumber();
-    const am = doneList(k,'am').length, pm = doneList(k,'pm').length;
-    const needAm = routine(d.getDay(),'am',wk).length, needPm = routine(d.getDay(),'pm',wk).length;
+    const k = key(d);
+    const st = RoutineLogic.dayStatus(k, cfg.start, cfg.full, log);
     let cls = '';
-    if (am >= needAm && pm >= needPm){ cls = 'f'; full++; }
-    else if (am + pm > 0){ cls = 'p'; part++; }
+    if (st === 'complete'){ cls = 'f'; full++; }
+    else if (st === 'partial'){ cls = 'p'; part++; }
     return '<span class="hcell '+cls+'" title="'+k+'"></span>';
   }).join('');
   document.getElementById('histread').textContent = full
@@ -889,7 +876,9 @@ document.addEventListener('visibilitychange', ()=>{
   if (c) cfg = Object.assign(cfg, c);
   const l = await store.get('routine-log');
   if (l) log = l;
-  if (!cfg.start){ cfg.start = key(today); await store.set('routine-config', cfg); }
+  skin = (await store.get('routine-skin')) || {};
+  supply = (await store.get('routine-supply')) || {};
+  if (!cfg.start){ cfg.start = '2026-07-26'; await store.set('routine-config', cfg); }
   document.getElementById('startdate').value = cfg.start;
   document.getElementById('fullnow').checked = !!cfg.full;
   renderToday(); renderFigures(); renderWeek(); renderKit(); renderNotes(); renderInstall();
