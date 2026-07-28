@@ -1,15 +1,19 @@
-/* Routine — offline cache.
-   The page itself is fully self-contained (styles, script and photos are
-   inlined), so caching the document is enough to make the whole app work
-   with no network. Fonts are cached opportunistically as they load. */
-
-const CACHE = 'routine-v1';
-const CORE = ['./', './index.html'];
+/* Offline cache. Bump CACHE on every deploy that changes any asset. */
+const CACHE = 'routine-v2';
+const ASSETS = [
+  './',
+  'index.html',
+  'logic.js',
+  'manifest.json',
+  'icon-192.png',
+  'icon-512.png',
+  'Marvin_Skin_Routine.pdf'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE)
-      .then(c => c.addAll(CORE))
+      .then(c => c.addAll(ASSETS))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );
@@ -27,7 +31,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
 
-  // Navigations: serve from network when possible so updates land, fall back to cache.
+  // Navigations: network first so updates land, cache fallback for offline.
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req)
@@ -41,14 +45,14 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Everything else (fonts): cache first, then network, then give up quietly.
+  // Everything else: cache first, then network with runtime fill.
   e.respondWith(
-    caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res && (res.status === 200 || res.type === 'opaque')) {
+    caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
+      if (res.ok && new URL(req.url).origin === location.origin) {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
       }
       return res;
-    }).catch(() => hit))
+    }))
   );
 });
