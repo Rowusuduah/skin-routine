@@ -269,6 +269,15 @@
   #caldetail p{font-size:13px;color:var(--graphite);margin:6px 0 0}
   #caldetail b{font-family:var(--mono);font-size:10px;letter-spacing:.08em;margin-right:4px}
 
+  /* skin log */
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 10px}
+  .chip{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+    border:1px solid var(--line);background:transparent;color:var(--graphite);
+    border-radius:999px;padding:6px 12px;cursor:pointer;transition:.15s}
+  .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+  #skinnote{width:100%;border:1px solid var(--line);background:var(--base);border-radius:7px;
+    padding:8px 10px;font-family:var(--sans);font-size:14px;color:var(--ink)}
+
   /* ramp */
   .ramp{display:flex;flex-direction:column;gap:8px;margin:0 0 24px}
   .rstep{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:start;
@@ -354,6 +363,18 @@
     <div class="steps" id="steps"></div>
 
     <div class="note" id="tnote"></div>
+
+    <div class="panel" id="skinlog" style="display:none">
+      <span class="data">Tonight's skin</span>
+      <div class="chips">
+        <button class="chip" data-tag="calm" aria-pressed="false">Calm</button>
+        <button class="chip" data-tag="oily" aria-pressed="false">Oily</button>
+        <button class="chip" data-tag="dry" aria-pressed="false">Dry</button>
+        <button class="chip" data-tag="breakout" aria-pressed="false">Breakout</button>
+        <button class="chip" data-tag="irritated" aria-pressed="false">Irritated</button>
+      </div>
+      <input type="text" id="skinnote" maxlength="120" placeholder="Optional note — one line">
+    </div>
 
     <div class="panel">
       <div class="calhead">
@@ -683,6 +704,18 @@ function renderToday(){
     note.innerHTML = '<h3>This is the wash that matters</h3><p>The evening cleanse is what takes off the day\'s sunscreen, sweat and dust. If you shave, shave before you cleanse.</p>';
   }
 
+  const sl = document.getElementById('skinlog');
+  if (session === 'pm'){
+    sl.style.display = '';
+    const cur = skin[key(today)] || { tags: [], note: '' };
+    sl.querySelectorAll('.chip').forEach(c =>
+      c.setAttribute('aria-pressed', String(cur.tags.includes(c.dataset.tag))));
+    const noteEl = document.getElementById('skinnote');
+    if (document.activeElement !== noteEl) noteEl.value = cur.note || '';
+  } else {
+    sl.style.display = 'none';
+  }
+
   const st = RoutineLogic.streaks(key(today), cfg.start, cfg.full, log);
   document.getElementById('streak').textContent =
     st.current ? `streak ${st.current}d · best ${st.best}d` : '';
@@ -855,6 +888,30 @@ document.getElementById('calprev').addEventListener('click', ()=>{
 });
 document.getElementById('calnext').addEventListener('click', ()=>{
   calMonth = RoutineLogic.addMonths(calMonth, 1); selDay = null; renderCal();
+});
+
+document.querySelectorAll('#skinlog .chip').forEach(c =>
+  c.addEventListener('click', async ()=>{
+    const k = key(today);
+    const cur = skin[k] || { tags: [], note: '' };
+    const i = cur.tags.indexOf(c.dataset.tag);
+    if (i === -1) cur.tags.push(c.dataset.tag); else cur.tags.splice(i,1);
+    if (cur.tags.length || cur.note) skin[k] = cur; else delete skin[k];
+    await store.set('routine-skin', skin);
+    renderToday();
+  }));
+
+let skinNoteTimer;
+document.getElementById('skinnote').addEventListener('input', e=>{
+  clearTimeout(skinNoteTimer);
+  skinNoteTimer = setTimeout(async ()=>{
+    const k = key(today);
+    const cur = skin[k] || { tags: [], note: '' };
+    cur.note = e.target.value.trim();
+    if (cur.tags.length || cur.note) skin[k] = cur; else delete skin[k];
+    await store.set('routine-skin', skin);
+    renderCal();
+  }, 400);
 });
 
 document.getElementById('cal').addEventListener('input', async e=>{
