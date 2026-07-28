@@ -278,6 +278,19 @@
   #skinnote{width:100%;border:1px solid var(--line);background:var(--base);border-radius:7px;
     padding:8px 10px;font-family:var(--sans);font-size:14px;color:var(--ink)}
 
+  /* supply */
+  .supply{border-top:1px dashed var(--line);margin-top:9px;padding-top:8px;
+    display:flex;flex-direction:column;gap:5px}
+  .supply label{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--mist);display:flex;align-items:center;gap:6px}
+  .supply input{font-family:var(--mono);font-size:11px;border:1px solid var(--line);
+    background:var(--base);border-radius:6px;padding:4px 6px;color:var(--ink);min-width:0;width:100%}
+  .supply span{font-size:11.5px;color:var(--graphite)}
+  .supply.low span{color:var(--acid);font-weight:600}
+  #supplybanner:not(:empty){background:color-mix(in srgb,var(--gold) 14%,var(--card));
+    border:1px solid var(--gold);border-radius:var(--r);padding:11px 13px;
+    font-size:13.5px;color:var(--ink);margin:0 0 14px}
+
   /* ramp */
   .ramp{display:flex;flex-direction:column;gap:8px;margin:0 0 24px}
   .rstep{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:start;
@@ -349,6 +362,7 @@
 
   <!-- ============ TODAY ============ -->
   <section class="pane live" id="pane-today">
+    <div id="supplybanner"></div>
     <div class="seg" role="group" aria-label="Which session">
       <button id="btn-am" aria-pressed="false">Morning</button>
       <button id="btn-pm" aria-pressed="false">Evening</button>
@@ -641,6 +655,11 @@ async function toggle(id){
    today
    ============================================================ */
 function renderToday(){
+  const sun = RoutineLogic.supplyState(supply.sunscreen || null, 'sunscreen', key(today));
+  document.getElementById('supplybanner').innerHTML =
+    sun.state === 'low'   ? `Sunscreen runs out in about ${sun.daysLeft} day${sun.daysLeft===1?'':'s'} — buy the next one now.` :
+    sun.state === 'empty' ? 'Sunscreen is likely finished — replace it before tomorrow morning.' : '';
+
   const dow = today.getDay(), wk = weekNumber();
   const meta = labelFor(dow, session, wk);
   const ids = routine(dow, session, wk);
@@ -852,13 +871,35 @@ function renderWeek(){
 }
 
 function renderKit(){
-  document.getElementById('kitgrid').innerHTML = KIT.map(([id,name,size,role,c,note])=>
-    `<article class="kitcard" style="--c:${c}">
+  document.getElementById('kitgrid').innerHTML = KIT.map(([id,name,size,role,c,note])=>{
+    let sup = '';
+    if (id !== 'brush'){
+      const s = RoutineLogic.supplyState(supply[id] || null, id, key(today));
+      const msg =
+        s.state === 'unset' ? 'Set the date you opened it' :
+        s.state === 'empty' ? 'Likely empty — replace it' :
+        s.state === 'low'   ? `≈ ${s.daysLeft} day${s.daysLeft===1?'':'s'} left — buy the next one` :
+        id === 'glycolic'   ? 'Lasts over a year' :
+                              `≈ ${s.daysLeft} days left`;
+      sup = `<div class="supply${(s.state==='low'||s.state==='empty')?' low':''}">
+        <label>Opened <input type="date" data-supply="${id}" value="${supply[id]||''}" max="${key(today)}"></label>
+        <span>${msg}</span></div>`;
+    }
+    return `<article class="kitcard" style="--c:${c}">
        <div class="shot"><img src="${SHOT[id]}" alt="${name}"></div>
        <b>${name}</b><span class="size">${size}</span>
        <span class="role">${role}</span>
-       <span class="note">${note}</span>
-     </article>`).join('');
+       <span class="note">${note}</span>${sup}
+     </article>`;
+  }).join('');
+
+  document.querySelectorAll('[data-supply]').forEach(inp =>
+    inp.addEventListener('change', async e=>{
+      const id = e.target.dataset.supply;
+      if (e.target.value) supply[id] = e.target.value; else delete supply[id];
+      await store.set('routine-supply', supply);
+      renderKit(); renderToday();
+    }));
 }
 
 function renderNotes(){
